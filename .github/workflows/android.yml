@@ -1,0 +1,56 @@
+name: Build KasirKu APK from ZIP
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'KasirKu-Android-v2.zip'
+      - '.github/workflows/build-kasirku.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Extract KasirKu project
+        run: unzip -oq KasirKu-Android-v2.zip -d _kasirku
+
+      - name: Install dependencies and bundle cloud module
+        working-directory: _kasirku/KasirKu-Android
+        run: |
+          npm install
+          npm run build:cloud
+
+      - name: Generate and sync Android project
+        working-directory: _kasirku/KasirKu-Android
+        run: |
+          npx cap add android
+          npx cap sync android
+          python3 scripts/patch_android_manifest.py
+
+      - name: Build debug APK
+        working-directory: _kasirku/KasirKu-Android/android
+        run: |
+          chmod +x ./gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: KasirKu-debug-APK
+          path: _kasirku/KasirKu-Android/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
